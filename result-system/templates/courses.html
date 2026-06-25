@@ -1,0 +1,195 @@
+{{define "content"}}
+<div class="page-header">
+  <h1 class="page-title">Course Management</h1>
+  <button class="btn btn-primary" onclick="openModal('addCourseModal')">➕ Add Course</button>
+</div>
+
+<!-- Search Bar -->
+<div class="card mb-3">
+  <div class="search-bar">
+    <input type="text" id="searchInput" placeholder="Search by course code or title..."
+           oninput="searchCourses(this.value)" />
+  </div>
+</div>
+
+<!-- Courses Table -->
+<div class="card">
+  <div class="card-header">
+    <h3>All Courses</h3>
+    <span class="badge blue" id="courseCount">0</span>
+  </div>
+  <div class="table-wrapper">
+    <table class="table" id="coursesTable">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Course Code</th>
+          <th>Course Title</th>
+          <th>Unit Load</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="coursesBody">
+        <tr><td colspan="5" class="text-center loading">Loading courses...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add Course Modal -->
+<div class="modal-overlay" id="addCourseModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Add New Course</h3>
+      <button class="modal-close" onclick="closeModal('addCourseModal')">✕</button>
+    </div>
+    <form id="addCourseForm" onsubmit="submitAddCourse(event)">
+      <div class="form-group">
+        <label>Course Code *</label>
+        <input type="text" id="add_course_code" placeholder="e.g. CSC101" required />
+      </div>
+      <div class="form-group">
+        <label>Course Title *</label>
+        <input type="text" id="add_course_title" placeholder="e.g. Introduction to Computer Science" required />
+      </div>
+      <div class="form-group">
+        <label>Unit Load *</label>
+        <input type="number" id="add_unit_load" min="1" max="6" placeholder="e.g. 3" required />
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('addCourseModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Course</button>
+      </div>
+      <p class="form-error" id="addCourseError"></p>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Course Modal -->
+<div class="modal-overlay" id="editCourseModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Edit Course</h3>
+      <button class="modal-close" onclick="closeModal('editCourseModal')">✕</button>
+    </div>
+    <form id="editCourseForm" onsubmit="submitEditCourse(event)">
+      <input type="hidden" id="edit_course_id" />
+      <div class="form-group">
+        <label>Course Code</label>
+        <input type="text" id="edit_course_code" disabled class="input-disabled" />
+      </div>
+      <div class="form-group">
+        <label>Course Title *</label>
+        <input type="text" id="edit_course_title" required />
+      </div>
+      <div class="form-group">
+        <label>Unit Load *</label>
+        <input type="number" id="edit_unit_load" min="1" max="6" required />
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('editCourseModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Update Course</button>
+      </div>
+      <p class="form-error" id="editCourseError"></p>
+    </form>
+  </div>
+</div>
+
+<script>
+  let allCourses = [];
+
+  loadCourses();
+
+  function loadCourses(query = '') {
+    const url = query ? `/api/courses?q=${encodeURIComponent(query)}` : '/api/courses';
+    fetch(url)
+      .then(r => r.json())
+      .then(data => {
+        allCourses = data;
+        renderCourses(data);
+      })
+      .catch(() => showTableError('coursesBody', 5, 'Failed to load courses.'));
+  }
+
+  function renderCourses(courses) {
+    const tbody = document.getElementById('coursesBody');
+    document.getElementById('courseCount').textContent = courses.length;
+
+    if (!courses.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No courses found.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = courses.map((c, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td><strong>${escHtml(c.course_code)}</strong></td>
+        <td>${escHtml(c.title)}</td>
+        <td><span class="badge blue">${c.unit_load} Units</span></td>
+        <td>
+          <button class="btn btn-sm btn-secondary" onclick="openEditCourse(${c.id})">Edit</button>
+          <button class="btn btn-sm btn-danger"    onclick="deleteCourse(${c.id}, '${escHtml(c.course_code)}')">Delete</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function searchCourses(q) {
+    clearTimeout(window._searchTimer);
+    window._searchTimer = setTimeout(() => loadCourses(q), 300);
+  }
+
+  function submitAddCourse(e) {
+    e.preventDefault();
+    clearError('addCourseError');
+    const body = {
+      course_code: document.getElementById('add_course_code').value.trim(),
+      title:       document.getElementById('add_course_title').value.trim(),
+      unit_load:   parseInt(document.getElementById('add_unit_load').value),
+    };
+    fetch('/api/courses', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) })
+      .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+      .then(({ ok, data }) => {
+        if (!ok) { showError('addCourseError', data.error); return; }
+        closeModal('addCourseModal');
+        document.getElementById('addCourseForm').reset();
+        loadCourses();
+        showToast('Course added successfully!');
+      });
+  }
+
+  function openEditCourse(id) {
+    const c = allCourses.find(x => x.id === id);
+    if (!c) return;
+    document.getElementById('edit_course_id').value    = c.id;
+    document.getElementById('edit_course_code').value  = c.course_code;
+    document.getElementById('edit_course_title').value = c.title;
+    document.getElementById('edit_unit_load').value    = c.unit_load;
+    clearError('editCourseError');
+    openModal('editCourseModal');
+  }
+
+  function submitEditCourse(e) {
+    e.preventDefault();
+    clearError('editCourseError');
+    const id = document.getElementById('edit_course_id').value;
+    const body = {
+      title:     document.getElementById('edit_course_title').value.trim(),
+      unit_load: parseInt(document.getElementById('edit_unit_load').value),
+    };
+    fetch(`/api/courses/${id}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) })
+      .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+      .then(({ ok, data }) => {
+        if (!ok) { showError('editCourseError', data.error); return; }
+        closeModal('editCourseModal');
+        loadCourses();
+        showToast('Course updated successfully!');
+      });
+  }
+
+  function deleteCourse(id, code) {
+    if (!confirm(`Delete course "${code}"? This will also delete related results.`)) return;
+    fetch(`/api/courses/${id}`, { method: 'DELETE' })
+      .then(() => { loadCourses(); showToast('Course deleted.'); });
+  }
+</script>
+{{end}}

@@ -1,0 +1,204 @@
+{{define "content"}}
+<div class="page-header no-print">
+  <h1 class="page-title">Academic Transcript</h1>
+</div>
+
+<!-- Student Selector (hidden when printing) -->
+<div class="card no-print mb-3">
+  <div class="card-header"><h3>Select Student</h3></div>
+  <div style="display:flex;gap:12px;padding:16px;align-items:flex-end;">
+    <div style="flex:1;">
+      <label class="form-label">Student</label>
+      <select id="transcriptStudentSelect" style="width:100%;padding:9px 12px;border-radius:6px;border:1px solid #cce0f5;">
+        <option value="">-- Select a Student --</option>
+      </select>
+    </div>
+    <button class="btn btn-primary" onclick="loadTranscript()">View Transcript</button>
+  </div>
+</div>
+
+<!-- Transcript Output -->
+<div id="transcriptOutput" style="display:none;">
+  <!-- Print Header -->
+  <div class="transcript-header">
+    <div class="transcript-logo">🎓</div>
+    <div class="transcript-institution">
+      <h2>FEDERAL POLYTECHNIC</h2>
+      <p>Official Academic Transcript</p>
+    </div>
+  </div>
+
+  <!-- Student Info Box -->
+  <div class="card transcript-info-card">
+    <div class="transcript-info-grid">
+      <div><span class="info-label">Student Name:</span> <strong id="tr_name"></strong></div>
+      <div><span class="info-label">Matric Number:</span> <strong id="tr_matric"></strong></div>
+      <div><span class="info-label">Department:</span> <strong id="tr_dept"></strong></div>
+      <div><span class="info-label">Level:</span> <strong id="tr_level"></strong></div>
+      <div><span class="info-label">Total Units Earned:</span> <strong id="tr_units"></strong></div>
+      <div><span class="info-label">CGPA:</span> <strong id="tr_cgpa" class="cgpa-value"></strong></div>
+      <div><span class="info-label">Class:</span> <strong id="tr_class"></strong></div>
+      <div><span class="info-label">Date Issued:</span> <strong id="tr_date"></strong></div>
+    </div>
+  </div>
+
+  <!-- Per-Semester Result Tables -->
+  <div id="semestersContainer"></div>
+
+  <!-- CGPA Summary Bar -->
+  <div class="card cgpa-summary-card">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Semester</th>
+          <th>Total Units</th>
+          <th>Total Quality Points</th>
+          <th>GPA</th>
+        </tr>
+      </thead>
+      <tbody id="cgpaSummaryBody"></tbody>
+      <tfoot>
+        <tr class="summary-row">
+          <td><strong>CUMULATIVE</strong></td>
+          <td><strong id="sum_units"></strong></td>
+          <td><strong id="sum_qp"></strong></td>
+          <td><strong id="sum_cgpa"></strong></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <!-- Print Button -->
+  <div class="no-print" style="text-align:center;margin:24px 0;">
+    <button class="btn btn-primary" onclick="window.print()">🖨️ Print Transcript</button>
+  </div>
+</div>
+
+<div id="transcriptEmpty" class="text-center text-muted" style="margin-top:60px;display:none;">
+  No results found for this student yet.
+</div>
+
+<script>
+  // Degree class labels
+  function getClass(cgpa) {
+    if (cgpa >= 4.50) return 'First Class Honours';
+    if (cgpa >= 3.50) return 'Second Class Upper';
+    if (cgpa >= 2.40) return 'Second Class Lower';
+    if (cgpa >= 1.50) return 'Third Class';
+    return 'Pass';
+  }
+
+  // Populate student dropdown
+  fetch('/api/students').then(r => r.json()).then(students => {
+    const sel = document.getElementById('transcriptStudentSelect');
+    students.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = `${s.matric_no} — ${s.full_name}`;
+      sel.appendChild(opt);
+    });
+  });
+
+  function loadTranscript() {
+    const id = document.getElementById('transcriptStudentSelect').value;
+    if (!id) { alert('Please select a student first.'); return; }
+
+    fetch(`/api/transcript/${id}`)
+      .then(r => r.json())
+      .then(data => {
+        if (data.error) {
+          document.getElementById('transcriptOutput').style.display = 'none';
+          document.getElementById('transcriptEmpty').style.display   = 'block';
+          return;
+        }
+        renderTranscript(data);
+      })
+      .catch(() => alert('Failed to load transcript.'));
+  }
+
+  function renderTranscript(t) {
+    document.getElementById('transcriptEmpty').style.display   = 'none';
+    document.getElementById('transcriptOutput').style.display  = 'block';
+
+    // Student details
+    document.getElementById('tr_name').textContent   = t.student.full_name;
+    document.getElementById('tr_matric').textContent = t.student.matric_no;
+    document.getElementById('tr_dept').textContent   = t.student.department;
+    document.getElementById('tr_level').textContent  = t.student.level + ' Level';
+    document.getElementById('tr_units').textContent  = t.total_units_earned;
+    document.getElementById('tr_cgpa').textContent   = t.cgpa.toFixed(2);
+    document.getElementById('tr_class').textContent  = getClass(t.cgpa);
+    document.getElementById('tr_date').textContent   = new Date().toLocaleDateString('en-GB', {year:'numeric',month:'long',day:'numeric'});
+
+    // Semester tables
+    const container = document.getElementById('semestersContainer');
+    container.innerHTML = '';
+
+    t.semesters.forEach(sem => {
+      const section = document.createElement('div');
+      section.className = 'card mb-3';
+      section.innerHTML = `
+        <div class="card-header semester-header">
+          <h4>${escHtml(sem.semester_name)}</h4>
+          <span>GPA: <strong>${sem.gpa.toFixed(2)}</strong></span>
+        </div>
+        <div class="table-wrapper">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Course Code</th>
+                <th>Course Title</th>
+                <th>Units</th>
+                <th>Score</th>
+                <th>Grade</th>
+                <th>Grade Point</th>
+                <th>Quality Points</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sem.courses.map(c => `
+                <tr>
+                  <td><strong>${c.course_code}</strong></td>
+                  <td>${escHtml(c.course_title)}</td>
+                  <td>${c.unit_load}</td>
+                  <td>${c.score}</td>
+                  <td><span class="badge grade-${c.grade.toLowerCase()}">${c.grade}</span></td>
+                  <td>${c.grade_point.toFixed(1)}</td>
+                  <td>${c.quality_point.toFixed(1)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+            <tfoot>
+              <tr class="summary-row">
+                <td colspan="2"><strong>Semester Total</strong></td>
+                <td><strong>${sem.total_units}</strong></td>
+                <td colspan="3"></td>
+                <td><strong>${sem.total_quality_points.toFixed(1)}</strong></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      `;
+      container.appendChild(section);
+    });
+
+    // CGPA summary table
+    let totalUnits = 0, totalQP = 0;
+    const summaryBody = document.getElementById('cgpaSummaryBody');
+    summaryBody.innerHTML = t.semesters.map(sem => {
+      totalUnits += sem.total_units;
+      totalQP    += sem.total_quality_points;
+      return `<tr>
+        <td>${escHtml(sem.semester_name)}</td>
+        <td>${sem.total_units}</td>
+        <td>${sem.total_quality_points.toFixed(1)}</td>
+        <td>${sem.gpa.toFixed(2)}</td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('sum_units').textContent = totalUnits;
+    document.getElementById('sum_qp').textContent    = totalQP.toFixed(1);
+    document.getElementById('sum_cgpa').textContent  = t.cgpa.toFixed(2);
+  }
+</script>
+{{end}}

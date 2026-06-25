@@ -1,0 +1,85 @@
+{{define "content"}}
+<div class="page-header">
+  <h1 class="page-title">Class Ranking</h1>
+  <button class="btn btn-secondary" onclick="loadRanking()">🔄 Refresh</button>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3>Students Ranked by CGPA</h3>
+    <span class="badge blue" id="rankCount">0</span>
+  </div>
+  <div class="table-wrapper">
+    <table class="table" id="rankingTable">
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Matric No.</th>
+          <th>Student Name</th>
+          <th>Department</th>
+          <th>Level</th>
+          <th>Total Units</th>
+          <th>CGPA</th>
+          <th>Class</th>
+        </tr>
+      </thead>
+      <tbody id="rankingBody">
+        <tr><td colspan="8" class="text-center loading">Loading rankings...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  function getClass(cgpa) {
+    if (cgpa >= 4.50) return { label: 'First Class', cls: 'grade-a' };
+    if (cgpa >= 3.50) return { label: '2nd Upper',   cls: 'grade-b' };
+    if (cgpa >= 2.40) return { label: '2nd Lower',   cls: 'grade-c' };
+    if (cgpa >= 1.50) return { label: 'Third Class', cls: 'grade-d' };
+    return { label: 'Pass', cls: 'grade-e' };
+  }
+
+  function rankIcon(rank) {
+    if (rank === 1) return '🥇';
+    if (rank === 2) return '🥈';
+    if (rank === 3) return '🥉';
+    return rank;
+  }
+
+  loadRanking();
+
+  function loadRanking() {
+    document.getElementById('rankingBody').innerHTML =
+      '<tr><td colspan="8" class="text-center loading">Computing rankings...</td></tr>';
+
+    fetch('/api/ranking')
+      .then(r => r.json())
+      .then(data => {
+        const tbody = document.getElementById('rankingBody');
+        document.getElementById('rankCount').textContent = data.length;
+
+        if (!data.length) {
+          tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">No ranking data available yet. Enter some results first.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = data.map(entry => {
+          const cls = getClass(entry.cgpa);
+          return `
+            <tr class="${entry.rank <= 3 ? 'top-rank' : ''}">
+              <td class="rank-cell">${rankIcon(entry.rank)}</td>
+              <td><code>${entry.matric_no}</code></td>
+              <td>${escHtml(entry.full_name)}</td>
+              <td>${escHtml(entry.department)}</td>
+              <td>${entry.level} Level</td>
+              <td>${entry.total_units}</td>
+              <td><strong class="cgpa-value">${entry.cgpa.toFixed(2)}</strong></td>
+              <td><span class="badge ${cls.cls}">${cls.label}</span></td>
+            </tr>
+          `;
+        }).join('');
+      })
+      .catch(() => showTableError('rankingBody', 8, 'Failed to load ranking.'));
+  }
+</script>
+{{end}}

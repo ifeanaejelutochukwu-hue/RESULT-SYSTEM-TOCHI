@@ -1,0 +1,278 @@
+{{define "content"}}
+<div class="page-header">
+  <h1 class="page-title">Result Processing</h1>
+  <button class="btn btn-primary" onclick="openModal('addResultModal')">➕ Enter Result</button>
+</div>
+
+<!-- Results Table -->
+<div class="card">
+  <div class="card-header">
+    <h3>All Results</h3>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <input type="text" id="filterStudentName" placeholder="Filter by student..." 
+             oninput="filterResults()" style="padding:6px 10px;border-radius:6px;border:1px solid #ddd;" />
+      <span class="badge blue" id="resultCount">0</span>
+    </div>
+  </div>
+  <div class="table-wrapper">
+    <table class="table" id="resultsTable">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Matric No.</th>
+          <th>Student Name</th>
+          <th>Course</th>
+          <th>Semester</th>
+          <th>Score</th>
+          <th>Grade</th>
+          <th>Grade Point</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="resultsBody">
+        <tr><td colspan="9" class="text-center loading">Loading results...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add Result Modal -->
+<div class="modal-overlay" id="addResultModal">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h3>Enter Student Result</h3>
+      <button class="modal-close" onclick="closeModal('addResultModal')">✕</button>
+    </div>
+    <form id="addResultForm" onsubmit="submitAddResult(event)">
+      <div class="form-group">
+        <label>Select Student *</label>
+        <select id="add_student_id" required>
+          <option value="">-- Select Student --</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Select Course *</label>
+        <select id="add_course_id" required>
+          <option value="">-- Select Course --</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Select Semester *</label>
+        <select id="add_semester_id" required>
+          <option value="">-- Select Semester --</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Score (0–100) *</label>
+        <input type="number" id="add_score" min="0" max="100" step="0.5" placeholder="e.g. 75" required oninput="previewGrade(this.value)" />
+      </div>
+
+      <!-- Live grade preview -->
+      <div class="grade-preview" id="gradePreview" style="display:none;">
+        <span>Computed Grade:</span>
+        <strong id="previewGradeText">—</strong>
+        <span>Grade Point:</span>
+        <strong id="previewGPText">—</strong>
+      </div>
+
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('addResultModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Result</button>
+      </div>
+      <p class="form-error" id="addResultError"></p>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Result Modal (score only) -->
+<div class="modal-overlay" id="editResultModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Edit Result Score</h3>
+      <button class="modal-close" onclick="closeModal('editResultModal')">✕</button>
+    </div>
+    <form onsubmit="submitEditResult(event)">
+      <input type="hidden" id="edit_result_id" />
+      <div class="form-group">
+        <label>New Score (0–100) *</label>
+        <input type="number" id="edit_score" min="0" max="100" step="0.5" required oninput="previewEditGrade(this.value)" />
+      </div>
+      <div class="grade-preview" id="editGradePreview" style="display:flex;gap:12px;align-items:center;margin:0 24px 12px;padding:10px 16px;background:#dbeafe;border-radius:6px;">
+        Grade: <strong id="editPreviewGrade">—</strong> &nbsp;|&nbsp; GP: <strong id="editPreviewGP">—</strong>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('editResultModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Update Score</button>
+      </div>
+      <p class="form-error" id="editResultError"></p>
+    </form>
+  </div>
+</div>
+
+<script>
+  let allResults = [];
+
+  loadResults();
+  loadDropdownData();
+
+  function loadResults() {
+    fetch('/api/results')
+      .then(r => r.json())
+      .then(data => {
+        allResults = data;
+        renderResults(data);
+      })
+      .catch(() => showTableError('resultsBody', 9, 'Failed to load results.'));
+  }
+
+  function renderResults(results) {
+    const tbody = document.getElementById('resultsBody');
+    document.getElementById('resultCount').textContent = results.length;
+
+    if (!results.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No results found.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = results.map((r, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td><code>${r.matric_no}</code></td>
+        <td>${escHtml(r.student_name)}</td>
+        <td><strong>${r.course_code}</strong> — ${escHtml(r.course_title)}</td>
+        <td>${escHtml(r.semester_name)}</td>
+        <td>${r.score}</td>
+        <td><span class="badge grade-${r.grade.toLowerCase()}">${r.grade}</span></td>
+        <td>${r.grade_point.toFixed(1)}</td>
+        <td>
+          <button class="btn btn-sm btn-secondary" onclick="openEditResult(${r.id}, ${r.score})">Edit</button>
+          <button class="btn btn-sm btn-danger"    onclick="deleteResult(${r.id})">Delete</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function filterResults() {
+    const q = document.getElementById('filterStudentName').value.toLowerCase();
+    const filtered = allResults.filter(r =>
+      r.student_name.toLowerCase().includes(q) ||
+      r.matric_no.toLowerCase().includes(q) ||
+      r.course_code.toLowerCase().includes(q)
+    );
+    renderResults(filtered);
+  }
+
+  // Grade calculation mirror of backend logic (for live preview only)
+  function computeGrade(score) {
+    if (score >= 70) return { grade: 'A', gp: 5.0 };
+    if (score >= 60) return { grade: 'B', gp: 4.0 };
+    if (score >= 50) return { grade: 'C', gp: 3.0 };
+    if (score >= 45) return { grade: 'D', gp: 2.0 };
+    if (score >= 40) return { grade: 'E', gp: 1.0 };
+    return { grade: 'F', gp: 0.0 };
+  }
+
+  function previewGrade(val) {
+    const score = parseFloat(val);
+    if (isNaN(score)) { document.getElementById('gradePreview').style.display = 'none'; return; }
+    const g = computeGrade(score);
+    document.getElementById('gradePreview').style.display = 'flex';
+    document.getElementById('previewGradeText').textContent = g.grade;
+    document.getElementById('previewGPText').textContent    = g.gp.toFixed(1);
+    document.getElementById('previewGradeText').className = `badge grade-${g.grade.toLowerCase()}`;
+  }
+
+  function previewEditGrade(val) {
+    const score = parseFloat(val);
+    if (isNaN(score)) return;
+    const g = computeGrade(score);
+    document.getElementById('editPreviewGrade').textContent = g.grade;
+    document.getElementById('editPreviewGP').textContent    = g.gp.toFixed(1);
+  }
+
+  function loadDropdownData() {
+    // Load students into select
+    fetch('/api/students').then(r => r.json()).then(students => {
+      const sel = document.getElementById('add_student_id');
+      students.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = `${s.matric_no} — ${s.full_name}`;
+        sel.appendChild(opt);
+      });
+    });
+
+    // Load courses into select
+    fetch('/api/courses').then(r => r.json()).then(courses => {
+      const sel = document.getElementById('add_course_id');
+      courses.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = `${c.course_code} — ${c.title} (${c.unit_load} units)`;
+        sel.appendChild(opt);
+      });
+    });
+
+    // Load semesters — show "First Semester — 2023/2024" format
+    fetch('/api/semesters').then(r => r.json()).then(semesters => {
+      const sel = document.getElementById('add_semester_id');
+      semesters.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = `${s.name} — ${s.session_name}`;
+        if (s.is_active) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    });
+  }
+
+  function submitAddResult(e) {
+    e.preventDefault();
+    clearError('addResultError');
+    const body = {
+      student_id:  parseInt(document.getElementById('add_student_id').value),
+      course_id:   parseInt(document.getElementById('add_course_id').value),
+      semester_id: parseInt(document.getElementById('add_semester_id').value),
+      score:       parseFloat(document.getElementById('add_score').value),
+    };
+    fetch('/api/results', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) })
+      .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+      .then(({ ok, data }) => {
+        if (!ok) { showError('addResultError', data.error); return; }
+        closeModal('addResultModal');
+        document.getElementById('addResultForm').reset();
+        document.getElementById('gradePreview').style.display = 'none';
+        loadResults();
+        showToast(`Result saved! Grade: ${data.grade} (${data.grade_point})`);
+      });
+  }
+
+  function openEditResult(id, score) {
+    document.getElementById('edit_result_id').value = id;
+    document.getElementById('edit_score').value     = score;
+    previewEditGrade(score);
+    clearError('editResultError');
+    openModal('editResultModal');
+  }
+
+  function submitEditResult(e) {
+    e.preventDefault();
+    clearError('editResultError');
+    const id    = document.getElementById('edit_result_id').value;
+    const score = parseFloat(document.getElementById('edit_score').value);
+    fetch(`/api/results/${id}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ score }) })
+      .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+      .then(({ ok, data }) => {
+        if (!ok) { showError('editResultError', data.error); return; }
+        closeModal('editResultModal');
+        loadResults();
+        showToast(`Score updated! New grade: ${data.grade}`);
+      });
+  }
+
+  function deleteResult(id) {
+    if (!confirm('Delete this result record?')) return;
+    fetch(`/api/results/${id}`, { method: 'DELETE' })
+      .then(() => { loadResults(); showToast('Result deleted.'); });
+  }
+</script>
+{{end}}

@@ -1,0 +1,88 @@
+{{define "layout"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{.Title}} — UniResult Portal</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" />
+</head>
+<body>
+  <!-- Sidebar Navigation -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🎓</div>
+      <div class="logo-text">
+        <span class="logo-title">UniResult</span>
+        <span class="logo-sub">Academic Portal</span>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <a href="/"           class="nav-item" data-page="dashboard">
+        <span class="nav-icon">📊</span> Dashboard
+      </a>
+      <a href="/students"   class="nav-item" data-page="students">
+        <span class="nav-icon">👥</span> Students
+      </a>
+      <a href="/courses"    class="nav-item" data-page="courses">
+        <span class="nav-icon">📚</span> Courses
+      </a>
+      <a href="/results"    class="nav-item" data-page="results">
+        <span class="nav-icon">📝</span> Results
+      </a>
+      <a href="/transcript" class="nav-item" data-page="transcript">
+        <span class="nav-icon">📄</span> Transcript
+      </a>
+      <a href="/ranking"    class="nav-item" data-page="ranking">
+        <span class="nav-icon">🏆</span> Ranking
+      </a>
+      <a href="/sessions"   class="nav-item" data-page="sessions">
+        <span class="nav-icon">🗓️</span> Sessions
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <span>© 2024 UniResult System</span>
+    </div>
+  </aside>
+
+  <!-- Main Content Area -->
+  <div class="main-wrapper">
+    <!-- Top Header Bar -->
+    <header class="top-header">
+      <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Toggle menu">☰</button>
+      <div class="header-title">{{.Title}}</div>
+      <div class="header-right">
+        <span class="institution-name">Federal Polytechnic</span>
+      </div>
+    </header>
+
+    <!-- Page Content -->
+    <main class="content">
+      {{template "content" .}}
+    </main>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    // Mark the active nav item based on current URL path
+    (function() {
+      const path = window.location.pathname;
+      document.querySelectorAll('.nav-item').forEach(function(link) {
+        const href = link.getAttribute('href');
+        if (href === path || (path === '/' && href === '/')) {
+          link.classList.add('active');
+        }
+      });
+    })();
+
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('collapsed');
+      document.querySelector('.main-wrapper').classList.toggle('expanded');
+    }
+  </script>
+</body>
+</html>
+{{end}}

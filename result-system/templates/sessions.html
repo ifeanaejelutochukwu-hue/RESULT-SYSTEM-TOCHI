@@ -1,0 +1,185 @@
+{{define "content"}}
+<div class="page-header">
+  <h1 class="page-title">Academic Sessions</h1>
+  <button class="btn btn-primary" onclick="openModal('addSessionModal')">➕ Add Session</button>
+</div>
+
+<div class="two-col-grid">
+  <!-- Sessions -->
+  <div class="card">
+    <div class="card-header"><h3>Academic Sessions</h3></div>
+    <div class="table-wrapper">
+      <table class="table">
+        <thead><tr><th>#</th><th>Session</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="sessionsBody">
+          <tr><td colspan="4" class="text-center loading">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Semesters -->
+  <div class="card">
+    <div class="card-header">
+      <h3>Semesters</h3>
+      <button class="btn btn-sm btn-primary" onclick="openModal('addSemesterModal')">➕ Add</button>
+    </div>
+    <div class="table-wrapper">
+      <table class="table">
+        <thead><tr><th>#</th><th>Name</th><th>Session</th><th>Status</th></tr></thead>
+        <tbody id="semestersBody">
+          <tr><td colspan="4" class="text-center loading">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Add Session Modal -->
+<div class="modal-overlay" id="addSessionModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Add Academic Session</h3>
+      <button class="modal-close" onclick="closeModal('addSessionModal')">✕</button>
+    </div>
+    <form onsubmit="submitAddSession(event)">
+      <div class="form-group">
+        <label>Session Name *</label>
+        <input type="text" id="add_session_name" placeholder="e.g. 2024/2025" required />
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('addSessionModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Session</button>
+      </div>
+      <p class="form-error" id="addSessionError"></p>
+    </form>
+  </div>
+</div>
+
+<!-- Add Semester Modal -->
+<div class="modal-overlay" id="addSemesterModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Add Semester</h3>
+      <button class="modal-close" onclick="closeModal('addSemesterModal')">✕</button>
+    </div>
+    <form onsubmit="submitAddSemester(event)">
+      <div class="form-group">
+        <label>Academic Session *</label>
+        <select id="add_sem_session_id" required>
+          <option value="">-- Select Session --</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Semester Name *</label>
+        <input type="text" id="add_sem_name" placeholder="e.g. First Semester" required />
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('addSemesterModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Semester</button>
+      </div>
+      <p class="form-error" id="addSemesterError"></p>
+    </form>
+  </div>
+</div>
+
+<script>
+  loadSessions();
+  loadSemestersTable();
+
+  function loadSessions() {
+    fetch('/api/sessions').then(r => r.json()).then(data => {
+      const tbody = document.getElementById('sessionsBody');
+      const sel   = document.getElementById('add_sem_session_id');
+      // Clear existing options except placeholder
+      while (sel.options.length > 1) sel.remove(1);
+
+      if (!data.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No sessions yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.map((s, i) => `
+        <tr>
+          <td>${i+1}</td>
+          <td><strong>${escHtml(s.name)}</strong></td>
+          <td>${s.is_active ? '<span class="badge grade-a">Active</span>' : '<span class="badge">Inactive</span>'}</td>
+          <td>
+            ${!s.is_active ? `<button class="btn btn-sm btn-primary" onclick="setActiveSession(${s.id})">Set Active</button>` : '—'}
+          </td>
+        </tr>
+      `).join('');
+
+      data.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.name;
+        sel.appendChild(opt);
+      });
+    });
+  }
+
+  function loadSemestersTable() {
+    fetch('/api/semesters').then(r => r.json()).then(data => {
+      const tbody = document.getElementById('semestersBody');
+      if (!data.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No semesters yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.map((s, i) => `
+        <tr>
+          <td>${i+1}</td>
+          <td>${escHtml(s.name)}</td>
+          <td>${escHtml(s.session_name)}</td>
+          <td>${s.is_active ? '<span class="badge grade-a">Active</span>' : '—'}</td>
+        </tr>
+      `).join('');
+    });
+  }
+
+  function submitAddSession(e) {
+    e.preventDefault();
+    clearError('addSessionError');
+    const name = document.getElementById('add_session_name').value.trim();
+    fetch('/api/sessions', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ name })
+    })
+    .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+    .then(({ ok, data }) => {
+      if (!ok) { showError('addSessionError', data.error); return; }
+      closeModal('addSessionModal');
+      document.getElementById('add_session_name').value = '';
+      loadSessions();
+      showToast('Session added!');
+    });
+  }
+
+  function submitAddSemester(e) {
+    e.preventDefault();
+    clearError('addSemesterError');
+    const body = {
+      academic_session_id: parseInt(document.getElementById('add_sem_session_id').value),
+      name: document.getElementById('add_sem_name').value.trim(),
+    };
+    fetch('/api/semesters/create', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    })
+    .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+    .then(({ ok, data }) => {
+      if (!ok) { showError('addSemesterError', data.error); return; }
+      closeModal('addSemesterModal');
+      document.getElementById('add_sem_name').value = '';
+      loadSemestersTable();
+      showToast('Semester added!');
+    });
+  }
+
+  function setActiveSession(id) {
+    fetch(`/api/sessions/${id}/activate`, { method: 'PUT' })
+      .then(() => { loadSessions(); showToast('Active session updated.'); });
+  }
+</script>
+{{end}}

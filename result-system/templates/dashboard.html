@@ -1,0 +1,93 @@
+{{define "content"}}
+<div class="page-header">
+  <h1 class="page-title">Dashboard Overview</h1>
+  <p class="page-subtitle">Welcome to the Result Processing & Transcript Management System</p>
+</div>
+
+<!-- Summary Cards -->
+<div class="cards-grid" id="statsCards">
+  <div class="card stat-card">
+    <div class="stat-icon blue">👥</div>
+    <div class="stat-info">
+      <span class="stat-value" id="totalStudents">—</span>
+      <span class="stat-label">Total Students</span>
+    </div>
+  </div>
+  <div class="card stat-card">
+    <div class="stat-icon green">📚</div>
+    <div class="stat-info">
+      <span class="stat-value" id="totalCourses">—</span>
+      <span class="stat-label">Total Courses</span>
+    </div>
+  </div>
+  <div class="card stat-card">
+    <div class="stat-icon orange">📝</div>
+    <div class="stat-info">
+      <span class="stat-value" id="totalResults">—</span>
+      <span class="stat-label">Results Processed</span>
+    </div>
+  </div>
+  <div class="card stat-card">
+    <div class="stat-icon purple">📈</div>
+    <div class="stat-info">
+      <span class="stat-value" id="avgGPA">—</span>
+      <span class="stat-label">Average CGPA</span>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Action Panels -->
+<div class="two-col-grid mt-4">
+  <div class="card">
+    <div class="card-header">
+      <h3>Quick Actions</h3>
+    </div>
+    <div class="quick-actions">
+      <a href="/students" class="action-btn blue">➕ Add Student</a>
+      <a href="/courses"  class="action-btn green">➕ Add Course</a>
+      <a href="/results"  class="action-btn orange">📝 Enter Results</a>
+      <a href="/transcript" class="action-btn purple">📄 View Transcript</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3>Grading Scale Reference</h3>
+    </div>
+    <table class="table compact-table">
+      <thead>
+        <tr>
+          <th>Score Range</th>
+          <th>Grade</th>
+          <th>Grade Point</th>
+          <th>Remark</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>70 – 100</td><td><span class="badge grade-a">A</span></td><td>5.0</td><td>Distinction</td></tr>
+        <tr><td>60 – 69</td> <td><span class="badge grade-b">B</span></td><td>4.0</td><td>Very Good</td></tr>
+        <tr><td>50 – 59</td> <td><span class="badge grade-c">C</span></td><td>3.0</td><td>Good</td></tr>
+        <tr><td>45 – 49</td> <td><span class="badge grade-d">D</span></td><td>2.0</td><td>Fair</td></tr>
+        <tr><td>40 – 44</td> <td><span class="badge grade-e">E</span></td><td>1.0</td><td>Pass</td></tr>
+        <tr><td>0 – 39</td>  <td><span class="badge grade-f">F</span></td><td>0.0</td><td>Fail</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  // Load dashboard statistics from API on page load
+  fetch('/api/dashboard')
+    .then(r => r.json())
+    .then(data => {
+      document.getElementById('totalStudents').textContent = data.total_students;
+      document.getElementById('totalCourses').textContent  = data.total_courses;
+      document.getElementById('totalResults').textContent  = data.total_results;
+      document.getElementById('avgGPA').textContent        = data.average_gpa.toFixed(2);
+    })
+    .catch(() => {
+      ['totalStudents','totalCourses','totalResults','avgGPA']
+        .forEach(id => document.getElementById(id).textContent = 'N/A');
+    });
+</script>
+{{end}}
